@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from typing import List, Optional, Union
 
@@ -11,6 +12,7 @@ from pyrogram.types import (
 )
 from pyrogram import types
 from .inline import InlineMethods
+
 
 class MessageMethods:
     def __init__(self, message: Message | types.InlineQuery) -> None:
@@ -51,7 +53,7 @@ class MessageMethods:
     ) -> Optional[Message]:
         
         if not isinstance(self.message, Message):
-            raise ValueError("Delete method is only supported for Message objects.")
+            raise ValueError("Edit method is only supported for Message objects.")
         
         chat_id = self.message.chat.id if self.message.chat else None
         if not chat_id or not self.message.id:
@@ -104,10 +106,38 @@ class MessageMethods:
     ) -> Optional[Message]:
         "supports replying to both messages and inline queries"
         if isinstance(self.message, Message):
-            await self.message.reply(text, parse_mode, entities, link_preview_options, disable_notification, message_thread_id, direct_messages_topic_id, effect_id, show_caption_above_media, reply_parameters, schedule_date, repeat_period, protect_content, allow_paid_broadcast, paid_message_star_count, suggested_post_parameters, reply_markup)
+            return await self.message.reply(
+                text=text,
+                parse_mode=parse_mode,
+                entities=entities,
+                link_preview_options=link_preview_options,
+                disable_notification=disable_notification,
+                effect_id=effect_id,
+                schedule_date=schedule_date,
+                repeat_period=repeat_period,
+                protect_content=protect_content,
+                allow_paid_broadcast=allow_paid_broadcast,
+                paid_message_star_count=paid_message_star_count,
+                suggested_post_parameters=suggested_post_parameters,
+                reply_markup=reply_markup
+            )
         else:
             if isinstance(reply_markup, types.InlineKeyboardMarkup):
-                await InlineMethods(self.message).answer_text(title or "No title", text, description or "", reply_markup=reply_markup, parse_mode=parse_mode, entities=entities, link_preview_options=link_preview_options)
+                return await InlineMethods(self.message).answer_text(
+                    title or "No title",
+                    text,
+                    description or "",
+                    reply_markup=reply_markup,
+                    parse_mode=parse_mode,
+                    entities=entities,
+                    link_preview_options=link_preview_options
+                )
             else:
-                reply_markup = None
-                await InlineMethods(self.message).answer_text(title or "No title", text, description or "", parse_mode=parse_mode, entities=entities, link_preview_options=link_preview_options)
+                return await InlineMethods(self.message).answer_text(
+                    title or "No title",
+                    text,
+                    description or "",
+                    parse_mode=parse_mode,
+                    entities=entities,
+                    link_preview_options=link_preview_options
+                )
