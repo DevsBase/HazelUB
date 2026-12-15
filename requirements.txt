@@ -10,3 +10,4 @@ aiosqlite
 cachetools
 aiohttp
 neonize
+numpy
