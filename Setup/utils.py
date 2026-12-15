@@ -117,6 +117,7 @@ def load_config() -> HazelConfig:
         OtherSessions=OtherSessions,
         PREFIX=PREFIX,
         GEMINI_API_KEY=GEMINI_API_KEY,
+        WEB_URL=WEB_URL,
     )
 
 
