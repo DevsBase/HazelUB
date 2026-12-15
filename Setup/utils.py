@@ -20,6 +20,7 @@ class HazelConfig:
     OtherSessions: List[str]
     PREFIX: List[str]
     GEMINI_API_KEY: str
+    WEB_URL: str
 
 
 def clear() -> None:
@@ -105,6 +106,7 @@ def load_config() -> HazelConfig:
     )
 
     GEMINI_API_KEY: str = _resolve("GEMINI_API_KEY", "")
+    WEB_URL: str = _resolve("WEB_URL", "")
 
     return HazelConfig(
         BOT_TOKEN=BOT_TOKEN,
