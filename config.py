@@ -13,6 +13,7 @@ DB_URL: Optional[str] = "" # PostgreSQL URL. Optional it will fallback to SQLite
 OtherSessions: Optional[List[str]] = [] # Example: ["session1", "session2", ...] (High performance & memory usage)
 PREFIX: List[str] = [".","~","$","^"]
 GEMINI_API_KEY: Optional[str] = "" # Get it from https://aistudio.google.com/app/api-keys
+WEB_URL: Optional[str] = "" # Paste your app web url if you're using render to host. this makes bot alive forever.
 
 # No need to change (almost all time)
 DazzerBot: str = "@Dazzerbot" # This bot allows us to download songs
