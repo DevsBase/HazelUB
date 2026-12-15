@@ -1,5 +1,5 @@
 art
-kurigram
+Kurigram==2.2.19
 requests
 py-tgcalls
 python-dotenv
