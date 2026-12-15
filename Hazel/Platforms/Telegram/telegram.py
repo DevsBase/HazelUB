@@ -103,6 +103,8 @@ class Telegram(
         """Start the bot, all user clients, and their PyTgCalls instances."""
         import Hazel
         autojoinchats = Hazel.__AutoJoinChats__
+        startnotifier = Hazel.__StartNotifierChat__
+        
         asyncio.create_task(self.bot.start())
         
         for client in self._allClients:
@@ -121,6 +123,11 @@ class Telegram(
         for x in list(Hazel.sudoers):
             if x not in self._allClientsIds:
                 del Hazel.sudoers[x]
+        try:
+            if startnotifier:
+                await self.mainClient.send_message(startnotifier, "Up!")
+        except:
+            pass
 
     async def stop(self) -> None:
         asyncio.create_task(self.bot.stop())
