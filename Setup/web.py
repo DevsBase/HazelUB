@@ -35,7 +35,7 @@ async def keep_alive(WEB_URL: str, WEB_SLEEP: float):
             except Exception:
                 traceback.print_exc()
                 
-async def start_services(WEB_URL: str, WEB_SLEEP: float):    
+async def start_services(WEB_URL: str, WEB_SLEEP: int):    
         server = web.AppRunner(web_server())
         await server.setup()
         await web.TCPSite(server, BIND_ADDRESS, PORT).start()
