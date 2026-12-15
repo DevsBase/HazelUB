@@ -25,7 +25,7 @@ async def keep_alive(WEB_URL: str, WEB_SLEEP: float):
                     timeout=aiohttp.ClientTimeout(total=10)
                 ) as session:
                     async with session.get(WEB_URL) as resp:
-                        log.debug(
+                        log.info(
                             "Pinged {} with response: {}".format(
                                 WEB_URL, resp.status
                             )
