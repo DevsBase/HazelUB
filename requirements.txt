@@ -1,5 +1,6 @@
 art
-Kurigram==2.2.19
+Kurigram
+kuricrypt
 requests
 py-tgcalls
 python-dotenv
