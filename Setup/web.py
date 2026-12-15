@@ -6,7 +6,7 @@ import asyncio, aiohttp, logging, traceback
 WEB_URL = "https://neko-best-bot.onrender.com/"
 WEB_SLLEP = 3*60
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("Hazel.web")
 
 
 routes = web.RouteTableDef()
