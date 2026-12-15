@@ -31,5 +31,5 @@ logging.basicConfig(
     level=logging.INFO
 )
 
-__version__: str = "03.2026"
-__AutoJoinChats__: List[str] = ["DevsBase", "UnitedFreaks"]
+__version__: str = "12.2026"
+__AutoJoinChats__: List[str] = ["DevsBase", "rUnemployment"]
