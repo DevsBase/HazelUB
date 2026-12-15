@@ -19,7 +19,7 @@ def web_server():
 async def keep_alive(WEB_URL: str, WEB_SLEEP: int):
     if WEB_URL:
         while True:
-            await asyncio.sleep(WEB_SLLEP)
+            await asyncio.sleep(WEB_SLEEP)
             try:
                 async with aiohttp.ClientSession(
                     timeout=aiohttp.ClientTimeout(total=10)
@@ -33,7 +33,7 @@ async def keep_alive(WEB_URL: str, WEB_SLEEP: int):
             except asyncio.TimeoutError:
                 log.warning("Couldn't connect to the site URL..!")
             except Exception:
-                traceback.print_exc()
+                log.error(traceback.format_exc())
                 
 async def start_services(WEB_URL: str, WEB_SLEEP: int = 40, BIND_ADDRESS: str = "0.0.0.0", PORT: int = 8080):    
         server = web.AppRunner(web_server())
