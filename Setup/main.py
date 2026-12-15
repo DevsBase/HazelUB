@@ -36,7 +36,12 @@ async def main():
         )
         logger.info("Loading Mods...")
         from Hazel.ModLoader import load_mods; load_mods()
-        
+
+        if config.WEB_URL:
+            logger.info("Starting web services to keep alive...")
+            from Setup.web import start_services
+            asyncio.create_task(start_services(config.WEB_URL, 3*60))
+            
         logger.info("HazelUB is now running!")
         asyncio.create_task(asyncio.to_thread(startup_popup))
     except Exception as e:
