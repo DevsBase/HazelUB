@@ -3,25 +3,20 @@
 from aiohttp import web
 import asyncio, aiohttp, logging, traceback
 
-WEB_URL = "https://neko-best-bot.onrender.com/"
-WEB_SLLEP = 3*60
-
 log = logging.getLogger("Hazel.web")
-
 
 routes = web.RouteTableDef()
 
 @routes.get('/', allow_head=True)
 async def hello(request):
-    return web.Response(text="Hello, world!")
-
+    return web.Response(text="Hazel running!")
 
 def web_server():
     app = web.Application()
     app.add_routes(routes)
     return app
 
-async def keep_alive():
+async def keep_alive(WEB_URL: str, WEB_SLEEP: float):
     if WEB_URL:
         while True:
             await asyncio.sleep(WEB_SLLEP)
@@ -30,7 +25,7 @@ async def keep_alive():
                     timeout=aiohttp.ClientTimeout(total=10)
                 ) as session:
                     async with session.get(WEB_URL) as resp:
-                        log.info(
+                        log.debug(
                             "Pinged {} with response: {}".format(
                                 WEB_URL, resp.status
                             )
@@ -39,3 +34,15 @@ async def keep_alive():
                 log.warning("Couldn't connect to the site URL..!")
             except Exception:
                 traceback.print_exc()
+                
+async def start_services(WEB_URL: str, WEB_SLEEP: float):    
+        server = web.AppRunner(web_server())
+        await server.setup()
+        await web.TCPSite(server, BIND_ADDRESS, PORT).start()
+        log.info("Web Server Initialized Successfully")
+        log.info("=========== Service Startup Complete ===========")
+  
+        asyncio.create_task(keep_alive(WEB_URL, WEB_SLEEP))
+        log.info("Keep Alive Service Started")
+        log.info("=========== Initializing Web Server ===========")
+        
