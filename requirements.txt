@@ -8,4 +8,5 @@ SQLAlchemy[asyncio]
 asyncpg
 aiosqlite
 cachetools
+aiohttp
 neonize
