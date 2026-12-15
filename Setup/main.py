@@ -40,7 +40,7 @@ async def main():
         if config.WEB_URL:
             logger.info("Starting web services to keep alive...")
             from Setup.web import start_services
-            asyncio.create_task(start_services(config.WEB_URL, 3*60))
+            asyncio.create_task(start_services(config.WEB_URL))
             
         logger.info("HazelUB is now running!")
         asyncio.create_task(asyncio.to_thread(startup_popup))
