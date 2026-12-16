@@ -90,8 +90,27 @@ async def send_group_call_message(
     
     peer = await client.resolve_peer(chat_id)
     
-    if not isinstance(peer, raw.types.InputPeerChat):
-        return
+    if isinstance(peer, raw.types.InputPeerChat):
+        result = await client.invoke(
+            raw.functions.messages.GetFullChat(
+                chat_id=peer.chat_id
+            )
+        )
+
+    elif isinstance(peer, raw.types.InputPeerChannel):
+        result = await client.invoke(
+            raw.functions.channels.GetFullChannel(
+                channel=raw.types.InputChannel(
+                    channel_id=peer.channel_id,
+                    access_hash=peer.access_hash
+                )
+            )
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupported peer type: {type(peer).__name__}"
+    )
     
     result = await client.invoke(
         raw.functions.messages.GetFullChat(
@@ -101,7 +120,7 @@ async def send_group_call_message(
     
     call = result.full_chat.call
     if call is None:
-        return
+        raise RuntimeError("Please enable video chat")
     
     info = await client.invoke(
         raw.functions.phone.GetGroupCall(
@@ -122,6 +141,8 @@ async def send_group_call_message(
                 )
             )
         )
+    else:
+        raise RuntimeError("Group call messaging restricted.")
 
 async def fetch_lyrics(
     title: str,
