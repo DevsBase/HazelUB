@@ -46,6 +46,9 @@ async def evalFunc(c: Client, m: Message | InlineQuery):
 
         if isinstance(m, Message):
             await m.reply_document(document="eval.txt")
+            try:
+                await Tele.message(s).delete()
+            except: ...
         else:
             await Tele.inline(m).answer_text(title="Eval Result", text=f"You will rcv the result in @{client.me.username}.") # type: ignore
             await client.send_document(
