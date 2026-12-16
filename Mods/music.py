@@ -80,8 +80,14 @@ def get_audio_duration(file_path: str) -> int:
         return 0
 
 
-async def fetch_lyrics(title: str, artist: str, duration: int) -> str:
+async def fetch_lyrics(
+    title: str,
+    artist: str,
+    duration: int,
+    syncLyrics: bool = False,
+) -> str:
     url = f"{LRCLIB}/api/search"
+
     if artist and artist.lower() != "unknown artist":
         params = {"track_name": title, "artist_name": artist}
     else:
@@ -94,18 +100,25 @@ async def fetch_lyrics(title: str, artist: str, duration: int) -> str:
                     results = await resp.json()
                     if isinstance(results, list) and results:
                         best_match = None
+
                         for res in results:
                             res_dur = res.get("duration", 0)
                             if abs(res_dur - duration) <= 2:
                                 best_match = res
                                 break
+
                         if not best_match:
                             best_match = results[0]
-                        return best_match.get("plainLyrics", "")
+
+                        return best_match.get(
+                            "syncedLyrics" if syncLyrics else "plainLyrics",
+                            "",
+                        ) or ""
+
     except Exception as e:
         logger.error(f"Error fetching lyrics: {e}")
-    return ""
 
+    return ""
 
 def get_duration_str(seconds: Union[int, float]) -> str:
     """Converts seconds to MM:SS format."""
