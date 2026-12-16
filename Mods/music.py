@@ -4,6 +4,7 @@ import os
 from typing import Dict, List, Optional, TypedDict, Union
 
 import aiohttp
+from pyrogram import raw
 from pyrogram import filters
 from pyrogram.client import Client
 from pyrogram.enums import ButtonStyle
@@ -79,6 +80,36 @@ def get_audio_duration(file_path: str) -> int:
     except:
         return 0
 
+# i should probably move this to Platforms/Telegram.
+async def send_group_call_message(
+    text: str,
+    client: Client,
+    chat_id: int,
+) -> "types.Updates":
+    peer = await client.resolve_peer(chat_id)
+    
+    if not isinstance(peer, raw.types.InputPeerChat):
+        return
+    
+    result = await client.invoke(
+        raw.functions.messages.GetFullChat(
+            chat_id=peer.chat_id
+        )
+    )
+    
+    call = result.full_chat.call
+    if call is None:
+        return
+    
+    info = await client.invoke(
+        raw.functions.phone.GetGroupCall(
+            call=call,
+            limit=1
+        )
+    )
+    group_call = info.call
+    if group_call.messages_enabled:
+        return await...
 
 async def fetch_lyrics(
     title: str,
