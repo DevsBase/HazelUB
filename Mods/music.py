@@ -86,6 +86,8 @@ async def send_group_call_message(
     client: Client,
     chat_id: int,
 ) -> "types.Updates":
+    from secrets import randbits
+    
     peer = await client.resolve_peer(chat_id)
     
     if not isinstance(peer, raw.types.InputPeerChat):
@@ -108,8 +110,18 @@ async def send_group_call_message(
         )
     )
     group_call = info.call
+    
     if group_call.messages_enabled:
-        return await...
+        return await client.invoke(
+            raw.functions.phone.SendGroupCallMessage(
+                call=call,
+                random_id=randbits(63),
+                message=raw.types.TextWithEntities(
+                    text=text,
+                    entities=[]
+                )
+            )
+        )
 
 async def fetch_lyrics(
     title: str,
