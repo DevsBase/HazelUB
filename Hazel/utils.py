@@ -19,7 +19,7 @@ async def aexec(code: str, app: Client, m: Message | InlineQuery) -> Any:
     try:
         exec(
             "async def __aexec_func(app, m, r, from, chat_id, loop):\n"
-            "    p, here = print, chat_id\n" + "\n".join(f"    {l}" for l in code.split("\n")),
+            "    p = print\n" + "\n".join(f"    {l}" for l in code.split("\n")),
             globals(),
             local_vars,
         )
