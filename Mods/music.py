@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 from typing import Dict, List, Optional, TypedDict, Union
 
 import aiohttp
@@ -137,7 +138,63 @@ async def send_group_call_message(
             )
         )
     )
-    
+
+async def stream_lyrics(
+    lyricsStr: str,
+    duration: float,
+    client: Client,
+    chat_id: int,
+    start_time: float = 0,
+) -> None:
+    timestamp_pattern = re.compile(
+        r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]"
+    )
+
+    lyrics = []
+
+    for line in lyricsStr.splitlines():
+        matches = list(timestamp_pattern.finditer(line))
+
+        if not matches:
+            continue
+
+        text = timestamp_pattern.sub("", line).strip()
+
+        if not text:
+            continue
+
+        for match in matches:
+            minutes, seconds, fraction = match.groups()
+
+            timestamp = (
+                int(minutes) * 60
+                + int(seconds)
+                + int((fraction or "0").ljust(3, "0")) / 1000
+            )
+
+            if timestamp <= duration:
+                lyrics.append((timestamp, text))
+
+    lyrics.sort(key=lambda item: item[0])
+
+    loop = asyncio.get_running_loop()
+    started_at = loop.time() - start_time
+
+    for timestamp, text in lyrics:
+        if timestamp < start_time:
+            continue
+
+        remaining = timestamp - (loop.time() - started_at)
+
+        if remaining > 0:
+            await asyncio.sleep(remaining)
+
+        await send_group_call_message(
+            text,
+            client,
+            chat_id
+        )
+
 async def fetch_lyrics(
     title: str,
     artist: str,
