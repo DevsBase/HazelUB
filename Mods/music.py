@@ -85,11 +85,11 @@ async def send_group_call_message(
     text: str,
     client: Client,
     chat_id: int,
-) -> "types.Updates":
+) -> raw.types.Updates:
     from secrets import randbits
-    
+
     peer = await client.resolve_peer(chat_id)
-    
+
     if isinstance(peer, raw.types.InputPeerChat):
         result = await client.invoke(
             raw.functions.messages.GetFullChat(
@@ -110,40 +110,34 @@ async def send_group_call_message(
     else:
         raise ValueError(
             f"Unsupported peer type: {type(peer).__name__}"
-    )
-    
-    result = await client.invoke(
-        raw.functions.messages.GetFullChat(
-            chat_id=peer.chat_id
         )
-    )
-    
+
     call = result.full_chat.call
+
     if call is None:
         raise RuntimeError("Please enable video chat")
-    
+
     info = await client.invoke(
         raw.functions.phone.GetGroupCall(
             call=call,
             limit=1
         )
     )
-    group_call = info.call
-    
-    if group_call.messages_enabled:
-        return await client.invoke(
-            raw.functions.phone.SendGroupCallMessage(
-                call=call,
-                random_id=randbits(63),
-                message=raw.types.TextWithEntities(
-                    text=text,
-                    entities=[]
-                )
-            )
-        )
-    else:
+
+    if not info.call.messages_enabled:
         raise RuntimeError("Group call messaging restricted.")
 
+    return await client.invoke(
+        raw.functions.phone.SendGroupCallMessage(
+            call=call,
+            random_id=randbits(63),
+            message=raw.types.TextWithEntities(
+                text=text,
+                entities=[]
+            )
+        )
+    )
+    
 async def fetch_lyrics(
     title: str,
     artist: str,
