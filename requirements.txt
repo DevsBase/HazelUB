@@ -12,3 +12,7 @@ cachetools
 aiohttp
 neonize
 numpy
+
+# this below required for some mods without packages below hazel still works fine.
+wikipedia-api
+google-genai
