@@ -37,6 +37,7 @@ class SongDict(TypedDict):
     performer: str
     duration: int
     file_name: str
+    start_time: float
 
 
 class SessionData(TypedDict):
@@ -51,6 +52,8 @@ class SessionData(TypedDict):
 # --- Global State ---
 # Structure: { client_user_id: { chat_id: SessionData } }
 streaming_chats: Dict[int, Dict[int, SessionData]] = {}
+lyrics_tasks: Dict[tuple[int, int], asyncio.Task[None]] = {}
+lyrics_cache: Dict[tuple[int, int], str] = {}
 
 
 def _get_session(client_id: int, chat_id: int) -> Optional[SessionData]:
@@ -87,6 +90,7 @@ async def send_group_call_message(
     client: Client,
     chat_id: int,
 ) -> raw.types.Updates:
+    """Sends message in group call"""
     from secrets import randbits
 
     peer = await client.resolve_peer(chat_id)
@@ -146,54 +150,95 @@ async def stream_lyrics(
     chat_id: int,
     start_time: float = 0,
 ) -> None:
+    """Stream synced lyrics to the active group call, aligned to playback time."""
     timestamp_pattern = re.compile(
-        r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]"
+        r"\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]"
     )
-
-    lyrics = []
+    lyrics: List[tuple[float, str]] = []
 
     for line in lyricsStr.splitlines():
         matches = list(timestamp_pattern.finditer(line))
-
         if not matches:
             continue
 
         text = timestamp_pattern.sub("", line).strip()
-
         if not text:
             continue
 
         for match in matches:
             minutes, seconds, fraction = match.groups()
-
             timestamp = (
                 int(minutes) * 60
                 + int(seconds)
                 + int((fraction or "0").ljust(3, "0")) / 1000
             )
-
             if timestamp <= duration:
                 lyrics.append((timestamp, text))
 
     lyrics.sort(key=lambda item: item[0])
-
     loop = asyncio.get_running_loop()
-    started_at = loop.time() - start_time
+    started_at = loop.time() - max(start_time, 0.0)
 
     for timestamp, text in lyrics:
-        if timestamp < start_time:
+        if timestamp <= start_time:
             continue
 
         remaining = timestamp - (loop.time() - started_at)
-
         if remaining > 0:
             await asyncio.sleep(remaining)
 
-        await send_group_call_message(
-            text,
-            client,
-            chat_id
-        )
+        await send_group_call_message(text, client, chat_id)
+
+
+def _cancel_lyrics_stream(client_id: int, chat_id: int, clear_cache: bool = False) -> None:
+    task_key = (client_id, chat_id)
+    task = lyrics_tasks.pop(task_key, None)
+    if task and not task.done():
+        task.cancel()
+    if clear_cache:
+        lyrics_cache.pop(task_key, None)
+
+
+def _start_lyrics_stream(
+    client_id: int,
+    chat_id: int,
+    data: SessionData,
+    lyrics: str,
+) -> None:
+    song = data["current"]
+    if not song:
+        return
+
+    task_key = (client_id, chat_id)
+    _cancel_lyrics_stream(client_id, chat_id)
+    loop = asyncio.get_running_loop()
+    elapsed = (
+        song["start_time"]
+        if data.get("is_paused", False)
+        else max(0.0, loop.time() - song["start_time"])
+    )
+    task = asyncio.create_task(
+        stream_lyrics(
+            lyrics,
+            song["duration"],
+            data["client"],
+            chat_id,
+            start_time=elapsed,
+        ),
+        name=f"lyrics:{client_id}:{chat_id}",
+    )
+    lyrics_tasks[task_key] = task
+
+    def cleanup_lyrics_task(done_task: asyncio.Task[None]) -> None:
+        if lyrics_tasks.get(task_key) is done_task:
+            lyrics_tasks.pop(task_key, None)
+        if not done_task.cancelled():
+            error = done_task.exception()
+            if error:
+                logger.error("Lyrics streaming failed: %s", error)
+
+    task.add_done_callback(cleanup_lyrics_task)
+
 
 async def fetch_lyrics(
     title: str,
@@ -369,6 +414,7 @@ async def send_track_ui(
 # --- Logic Core Functions ---
 async def play_next(client_id: int, chat_id: int, tgcalls: PyTgCalls) -> None:
     """Plays the next song in the queue or cleans up if empty."""
+    _cancel_lyrics_stream(client_id, chat_id, clear_cache=True)
     data = _get_session(client_id, chat_id)
     if not data:
         return
@@ -424,6 +470,7 @@ async def play_next(client_id: int, chat_id: int, tgcalls: PyTgCalls) -> None:
         return
 
     data["current"] = next_song
+    next_song["start_time"] = asyncio.get_running_loop().time()
     try:
         await tgcalls.play(chat_id, next_song["path"])
         await send_track_ui(client_id, chat_id, next_song)
@@ -435,6 +482,7 @@ async def play_next(client_id: int, chat_id: int, tgcalls: PyTgCalls) -> None:
 
 async def skip_track(client_id: int, chat_id: int) -> bool:
     """Internal function to skip a track."""
+    _cancel_lyrics_stream(client_id, chat_id, clear_cache=True)
     data = _get_session(client_id, chat_id)
     if not data:
         return False
@@ -456,6 +504,7 @@ async def skip_track(client_id: int, chat_id: int) -> bool:
 
 async def stop_music(client_id: int, chat_id: int) -> bool:
     """Internal function to stop music and clean up."""
+    _cancel_lyrics_stream(client_id, chat_id, clear_cache=True)
     data = _get_session(client_id, chat_id)
     if not data:
         return False
@@ -505,6 +554,12 @@ async def pause_music(client_id: int, chat_id: int) -> bool:
         return False
     try:
         await tgcalls.pause(chat_id)
+        song = data["current"]
+        if song:
+            song["start_time"] = max(
+                0.0, asyncio.get_running_loop().time() - song["start_time"]
+            )
+        _cancel_lyrics_stream(client_id, chat_id)
         data["is_paused"] = True
         return True
     except Exception as e:
@@ -522,7 +577,13 @@ async def resume_music(client_id: int, chat_id: int) -> bool:
         return False
     try:
         await tgcalls.resume(chat_id)
+        song = data["current"]
+        if song:
+            song["start_time"] = asyncio.get_running_loop().time() - song["start_time"]
         data["is_paused"] = False
+        lyrics = lyrics_cache.get((client_id, chat_id))
+        if lyrics:
+            _start_lyrics_stream(client_id, chat_id, data, lyrics)
         return True
     except Exception as e:
         logger.error(f"Resume failed: {e}")
@@ -588,6 +649,7 @@ async def play_command(c: Client, m: Message) -> None:
                     performer=getattr(media, "performer", None) or "Unknown Artist",
                     duration=duration,
                     file_name=os.path.basename(final_path),
+                    start_time=0.0,
                 )
             except Exception as e:
                 if loading:
@@ -609,6 +671,7 @@ async def play_command(c: Client, m: Message) -> None:
                 await loading.edit("Song not found.")
                 return
             song_data = song_info  # type: ignore
+            song_data.setdefault("start_time", 0.0)
         except Exception as e:
             msg = f"Error: {str(e)}"
             if loading:
@@ -643,6 +706,7 @@ async def play_command(c: Client, m: Message) -> None:
 
     if not data["current"]:
         data["current"] = song_data
+        song_data["start_time"] = asyncio.get_running_loop().time()
         try:
             await tgcalls.play(chat_id, song_data["path"])
             if loading:
@@ -957,33 +1021,48 @@ async def music_callback_handler(c: Client, q: CallbackQuery) -> None:
             await q.answer("Already playing.", show_alert=True)
 
     elif action == "lyrics" and data and owner_client_id:
-        if not data["current"]:
+        song = data["current"]
+        if not song:
             await q.answer("Nothing is playing to fetch lyrics for!", show_alert=True)
             return
 
-        await q.answer("Fetching...", show_alert=False)
-        lyrics_text = await fetch_lyrics(
-            data["current"]["title"],
-            data["current"]["performer"],
-            data["current"]["duration"],
+        await q.answer("Fetching synced lyrics...", show_alert=False)
+        synced_lyrics = await fetch_lyrics(
+            song["title"],
+            song["performer"],
+            song["duration"],
+            syncLyrics=True,
         )
-        if lyrics_text:
-            if len(lyrics_text) > 4000:
-                lyrics_text = lyrics_text[:4000] + "..."
+
+        if synced_lyrics:
+            task_key = (owner_client_id, chat_id)
+            lyrics_cache[task_key] = synced_lyrics
+            if not data.get("is_paused", False):
+                _start_lyrics_stream(owner_client_id, chat_id, data, synced_lyrics)
+            return
+
+        plain_lyrics = await fetch_lyrics(
+            song["title"],
+            song["performer"],
+            song["duration"],
+        )
+        if plain_lyrics:
+            if len(plain_lyrics) > 4000:
+                plain_lyrics = plain_lyrics[:4000] + "..."
             try:
                 await data["client"].send_message(
                     chat_id,
-                    f"**Lyrics for {data['current']['title']}:**\n\n`{lyrics_text}`",
+                    f"**Lyrics for {song['title']}:**\n\n`{plain_lyrics}`",
                 )
             except Exception as e:
-                logger.debug(f"Could not send lyrics: {e}")
+                logger.debug("Could not send lyrics: %s", e)
         else:
             try:
                 await data["client"].send_message(
                     chat_id, "Lyrics not found for this track."
                 )
-            except:
-                pass
+            except Exception as e:
+                logger.debug("Could not send lyrics-not-found message: %s", e)
 
     elif action == "close":
         ui_msg_id = data.get("ui_msg_id") if data else None
@@ -1004,27 +1083,35 @@ async def music_callback_handler(c: Client, q: CallbackQuery) -> None:
 async def lyrics_cmd_handler(c: Client, m: Message) -> None:
     if not m.chat or m.chat.id is None or not c.me:
         return
+
     chat_id: int = m.chat.id
     client_id: int = c.me.id
-
+    query = " ".join(m.command[1:]).strip() if m.command else ""
     data = _get_session(client_id, chat_id)
-    if not data or not data["current"]:
-        await m.reply("There is no music currently playing to fetch lyrics for.")
-        return
+
+    if query:
+        title = query
+        artist = ""
+        duration = 0
+    else:
+        if not data or not data["current"]:
+            await m.reply(
+                "There is no music currently playing. Provide a song name to search."
+            )
+            return
+
+        song = data["current"]
+        title = song["title"]
+        artist = song["performer"]
+        duration = song["duration"]
 
     loading = await m.reply("🔍 Fetching...")
-    lyrics_text = await fetch_lyrics(
-        data["current"]["title"],
-        data["current"]["performer"],
-        data["current"]["duration"],
-    )
+    lyrics_text = await fetch_lyrics(title, artist, duration)
 
     if lyrics_text:
         if len(lyrics_text) > 4000:
             lyrics_text = lyrics_text[:4000] + "..."
-        await loading.edit(
-            f"**Lyrics for {data['current']['title']}:**\n\n`{lyrics_text}`"
-        )
+        await loading.edit(f"**Lyrics for {title}:**\n\n`{lyrics_text}`")
     else:
         await loading.edit("Lyrics not found.")
 
@@ -1033,8 +1120,8 @@ help = """**Usage:**
 > `.play <query>`
 Download and play a song. Supports searching by title or artist.
 
-> `.lyrics`
-Get lyrics of the currently playing song.
+> `.lyrics [query]`
+Get lyrics of the currently playing song or search for a song.
 
 > `.skip` / `.next`
 Skip the current track.

@@ -106,21 +106,6 @@ docker run -d --name hazelub hazelub
 
 ---
 
-## ⚙️ Configuration Reference
-
-| Key | Required | Default | Description |
-|-----|----------|---------|-------------|
-| `API_ID` | ✅ | — | Telegram API application ID |
-| `API_HASH` | ✅ | — | Telegram API application hash |
-| `SESSION` | ✅ | — | Pyrogram session string for the primary account |
-| `BOT_TOKEN` | ✅ | — | Bot token or bot session string (for the assistant bot) |
-| `DB_URL` | ❌ | `""` (SQLite) | PostgreSQL connection URL. If empty, SQLite (`HazelUB.db`) is used |
-| `OtherSessions` | ❌ | `[]` | List of additional Pyrogram session strings for multi-account |
-| `PREFIX` | ❌ | `[".","~","$","^"]` | Command trigger prefixes |
-| `GEMINI_API_KEY` | ❌ | `""` | Google Gemini API key for AI features |
-
----
-
 ## 💬 Usage
 
 All commands are triggered using your configured prefix (default: `.`). Here are some built-in commands:
@@ -140,7 +125,7 @@ All commands are triggered using your configured prefix (default: `.`). Here are
 | `.eval <code>` | Evaluate Python code (owner only) |
 | `.addsudo <user>` | Grant sudo access |
 | `.delsudo <user>` | Revoke sudo access |
-| `.sudolist` | List all sudo users |
+| `.sudoers` | List all sudo users |
 
 > **Tip:** All prefixes work interchangeably — `.ping`, `~ping`, `$ping`, and `^ping` do the same thing.
 

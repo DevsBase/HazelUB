@@ -13,6 +13,6 @@ aiohttp
 neonize
 numpy
 
-# this below required for some mods without packages below hazel still works fine.
+# packages below are required for some mods, without them hazel can still work fine.
 wikipedia-api
 google-genai>=1.66.0
