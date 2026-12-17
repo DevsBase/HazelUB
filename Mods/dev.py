@@ -1,7 +1,15 @@
 from Hazel.enums import USABLE, WORKS
 import asyncio
+import filecmp
+import fnmatch
+import io
 import os
+import shutil
 import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
 from pathlib import Path
 
 from pyrogram import filters
@@ -11,6 +19,11 @@ from pyrogram.types import Message, InlineQuery
 import restart
 from Hazel import Tele
 from Hazel.utils import aexec
+
+try:
+    from config import REPO_LINK
+except ImportError:
+    REPO_LINK = "https://github.com/DevsBase/HazelUB"
 
 
 @Tele.on_message(filters.command(["e", "eval"]), sudo=True)
@@ -100,6 +113,73 @@ async def restartFunc(c: Client, m: Message | InlineQuery):
     restart.restart()
 
 
+UPDATE_BRANCH = "main"
+UPDATE_TIMEOUT = 120
+# Files (relative to the project root) that must never be overwritten.
+UPDATE_PRESERVE_FILES = {"config.py", ".env", "log.txt"}
+# File name patterns that must never be overwritten (session/database files).
+UPDATE_PRESERVE_PATTERNS = ("*.session", "*.session-journal", "*.db", "*.sqlite3")
+# Directories that are never copied from the archive.
+UPDATE_SKIP_DIRS = {".git", "__pycache__", ".venv", "venv"}
+
+
+def _download_repo_archive() -> bytes:
+    base = str(REPO_LINK).rstrip("/")
+    url = f"{base}/archive/refs/heads/{UPDATE_BRANCH}.zip"
+    req = urllib.request.Request(url, headers={"User-Agent": "HazelUB-Updater"})
+    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT) as resp:
+        return resp.read()
+
+
+def _apply_repo_archive(data: bytes, root: Path) -> tuple[list[str], bool]:
+    """
+    Extract the archive and copy every changed file into `root`.
+    Returns the list of changed relative paths and whether requirements.txt changed.
+    """
+    changed: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            zf.extractall(tmp)  # zipfile strips absolute paths and ".." components
+
+        top_dirs = [p for p in Path(tmp).iterdir() if p.is_dir()]
+        if len(top_dirs) != 1:
+            raise RuntimeError("Unexpected archive layout from repository.")
+        src_root = top_dirs[0]
+
+        for src in src_root.rglob("*"):
+            if not src.is_file():
+                continue
+            rel = src.relative_to(src_root)
+            rel_posix = rel.as_posix()
+
+            if any(part in UPDATE_SKIP_DIRS for part in rel.parts):
+                continue
+            if rel_posix in UPDATE_PRESERVE_FILES:
+                continue
+            if any(fnmatch.fnmatch(rel.name, pat) for pat in UPDATE_PRESERVE_PATTERNS):
+                continue
+
+            dest = root / rel
+            if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
+                continue
+
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
+            changed.append(rel_posix)
+
+    return changed, "requirements.txt" in changed
+
+
+def _install_requirements(root: Path) -> str:
+    """Install requirements after an update. Returns an error message, or '' on success."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "-r", str(root / "requirements.txt")],
+        capture_output=True,
+        text=True,
+    )
+    return "" if proc.returncode == 0 else proc.stderr[-800:]
+
+
 @Tele.on_message(filters.command("update"), sudo=True)
 @Tele.on_inline_query(filters.regex(r"^update"), sudo=True)
 async def updateFunc(c: Client, m: Message | InlineQuery):
@@ -109,52 +189,39 @@ async def updateFunc(c: Client, m: Message | InlineQuery):
         return await Tele.message(m).reply(
             "This client don't have `sudo` privillage. It is required to use this command."
         )
+
     s = await m.reply("Updating HazelUB...") if isinstance(m, Message) else None
 
-    config_data, env_data = "", ""
-    with open("config.py", "r") as f:
-        config_data = f.read()
+    async def send(text: str):
+        if isinstance(m, Message) and s:
+            return await Tele.message(s).edit(text, business_connection_id=m.business_connection_id)
+        if isinstance(m, InlineQuery):
+            return await Tele.inline(m).answer_text("HazelUB Update", text)
+        return await Tele.message(m).reply(text)
 
-    if Path(".env").exists():
-        with open(".env", "r") as f:
-            env_data = f.read()
-
-    result = subprocess.run(
-        ["git", "pull", "origin", "main"], capture_output=True, text=True
-    )
+    root = Path.cwd()
 
     try:
-        with open("config.py", "w") as f:
-            f.write(config_data)
-        if env_data:
-            with open(".env", "w") as f:
-                f.write(env_data)
+        data = await asyncio.to_thread(_download_repo_archive)
+        changed, requirements_changed = await asyncio.to_thread(_apply_repo_archive, data, root)
     except Exception as e:
-        if isinstance(m, Message):
-            await m.reply(f"Could not restore config files: {e}")
+        return await send(f"Update Failed:```bash\n{e}```")
 
-    if result.returncode != 0:
-        return await Tele.message(m).reply(f"Update Failed:```bash\n{result.stderr}```")
-    if "Already up to date." in result.stdout:
-        return await Tele.message(m).reply("Already up to date.")
+    if not changed:
+        return await send("Already up to date.")
 
-    msg = subprocess.run(
-        ["git", "log", "-1", "--pretty=%B"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    notes = ""
+    if requirements_changed:
+        error = await asyncio.to_thread(_install_requirements, root)
+        if error:
+            notes = f"\n**Dependency install failed:**```bash\n{error}```"
 
-    title, body = msg.split("\n\n", 1) if "\n\n" in msg else (msg, "")
-    if isinstance(m, InlineQuery):
-        return await Tele.inline(m).answer_text(
-            "Update Successful",
-            f"Commit message: {title}\nDescription: {body}\n\n`Restarting HazelUB...`"
-        )
-    elif s:
-        await Tele.message(s).edit(
-            f"**Update Successful:**```bash\n{result.stdout}```\n"
-            f"**Update information:** \nCommit message: {title}\nDescription: {body}\n\n"
-            "`Restarting HazelUB...`",
-            business_connection_id=m.business_connection_id
-        )
+    preview = ", ".join(changed[:10]) + (" ..." if len(changed) > 10 else "")
+    await send(
+        f"**Update Successful:** {len(changed)} file(s) updated.\n"
+        f"`{preview}`{notes}\n\n"
+        "`Restarting HazelUB...`"
+    )
     restart.restart()
 
 

@@ -18,6 +18,7 @@ WEB_URL: Optional[str] = "" # Paste your app web url if you're using render to h
 # No need to change (almost all time)
 DazzerBot: str = "@Dazzerbot" # This bot allows us to download songs
 LRCLIB: str = "https://lrclib.net" # This API allows us to get lyrics of songs
+REPO_LINK: str = "https://github.com/DevsBase/HazelUB" # Your forked github repo link.
 
 """ Tip(s):
 * Pyrogram session(s) are only allowed.
