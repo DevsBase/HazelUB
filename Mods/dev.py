@@ -20,11 +20,7 @@ import restart
 from Hazel import Tele
 from Hazel.utils import aexec
 
-try:
-    from config import REPO_LINK
-except ImportError:
-    REPO_LINK = "https://github.com/DevsBase/HazelUB"
-
+from config import REPO_LINK
 
 @Tele.on_message(filters.command(["e", "eval"]), sudo=True)
 @Tele.on_inline_query(filters.regex(r"^(e|eval)\s"), sudo=True)
@@ -114,7 +110,6 @@ async def restartFunc(c: Client, m: Message | InlineQuery):
 
 
 UPDATE_BRANCH = "main"
-UPDATE_TIMEOUT = 120
 # Files (relative to the project root) that must never be overwritten.
 UPDATE_PRESERVE_FILES = {"config.py", ".env", "log.txt"}
 # File name patterns that must never be overwritten (session/database files).
@@ -127,7 +122,7 @@ def _download_repo_archive() -> bytes:
     base = str(REPO_LINK).rstrip("/")
     url = f"{base}/archive/refs/heads/{UPDATE_BRANCH}.zip"
     req = urllib.request.Request(url, headers={"User-Agent": "HazelUB-Updater"})
-    with urllib.request.urlopen(req, timeout=UPDATE_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=120) as resp:
         return resp.read()
 
 
