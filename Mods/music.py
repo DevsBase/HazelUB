@@ -365,6 +365,15 @@ async def send_track_ui(
     is_paused = data.get("is_paused", False)
     text = get_track_text(song, status, loop_mode)
     client = data["client"]
+    
+    try:
+        await send_group_call_message(
+            text=f"♪ Now playing: {song['title']} - {song['performer']}",
+            client=client,
+            chat_id=chat_id,
+        )
+    except Exception as e:
+        logger.error(e)
 
     ui_msg_id = data.get("ui_msg_id")
     if not force_new and ui_msg_id:
