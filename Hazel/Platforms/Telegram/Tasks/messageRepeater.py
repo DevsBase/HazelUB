@@ -8,6 +8,12 @@ from pyrogram.errors import FloodWait
 from typing import TYPE_CHECKING, Dict
 import traceback
 
+
+"""
+THIS IS OUTDATED 
+WE ARE PLANNING TO ADD REGISTER TASK METHOD ON MODLOADEE
+"""
+
 logger = logging.getLogger("Hazel.Tasks.messageRepeater")
 
 if TYPE_CHECKING:
